@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { env } from "cloudflare:workers";
 import { getDb } from "../../../db";
 import { bookings } from "../../../db/schema";
 import { notifyBooking, readBookingEmailStatus } from "../booking-email";
@@ -8,7 +9,7 @@ import { daySummary, fullDayMessage, isDayFullError } from "../day-capacity";
 const successMessage = "Заявка на выбранный день получена. Сотрудник вскоре перезвонит, чтобы согласовать приезд.";
 
 export async function POST(request: Request) {
-  if (!safeSameOrigin(request)) return json({ error: "Отправьте заявку через форму на сайте." }, 403);
+  if (!safeSameOrigin(request, env.PUBLIC_SITE_ORIGIN)) return json({ error: "Отправьте заявку через форму на сайте." }, 403);
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
     return json({ error: "Ожидаются данные JSON." }, 415);
   }

@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { env } from "cloudflare:workers";
 import { getDb } from "../../../../../db";
 import { bookings } from "../../../../../db/schema";
 import { requireAdmin } from "../../../admin-auth";
@@ -13,7 +14,7 @@ type BookingChanges = Partial<Pick<typeof bookings.$inferInsert,
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(request);
   if (denied) return denied;
-  if (!safeSameOrigin(request)) return json({ error: "Откройте панель сотрудника на сайте." }, 403);
+  if (!safeSameOrigin(request, env.PUBLIC_SITE_ORIGIN)) return json({ error: "Откройте панель сотрудника на сайте." }, 403);
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) return json({ error: "Ожидаются данные JSON." }, 415);
   const { id } = await context.params;
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(id)) return json({ error: "Некорректный номер записи." }, 400);

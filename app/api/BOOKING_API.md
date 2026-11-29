@@ -1,5 +1,17 @@
 # Booking API
 
+## External frontend / GitHub Pages
+
+GitHub Pages serves only the static frontend; it cannot run this Worker or a shared D1 database. The frontend's `API_BASE` must point to a separately deployed, publicly reachable HTTPS backend with these routes, D1 bindings/migrations and runtime secrets. Leaving API_BASE empty or leaving the backend undeployed does not enable booking; the UI must show its unavailable state and telephone contact, never a fake successful save. This change prepares cross-origin access but does not deploy a new backend or configure any runtime value.
+
+Opt in with backend runtime `PUBLIC_SITE_ORIGIN=https://trap812.github.io`. This is a single exact origin (scheme + host + optional port), without a path, trailing slash, username/password, wildcard, or comma-separated list. A GitHub repository path such as `/super-shinomontazh/` is not part of an origin. Invalid or absent configuration enables no external origins and preserves the previous same-origin CSRF behavior. Different paths on the same origin are not separate CORS audiences.
+
+The Worker wraps known API routes, including validation, authorization, capacity, and temporary-failure responses. Only the exact configured Origin receives `Access-Control-Allow-Origin`, with `Vary: Origin`; no wildcard or `Access-Control-Allow-Credentials` is used. Browser requests should use `credentials: "omit"`; staff still send `Authorization: Bearer <ADMIN_TOKEN>` explicitly. CORS does not replace staff authentication or the database capacity triggers.
+
+The shared booking validators and `safeSameOrigin(request, publicSiteOrigin?)` stay pure and browser-bundle compatible: they do not import Cloudflare runtime bindings. Only server route modules read `env.PUBLIC_SITE_ORIGIN` and pass it explicitly to the write-origin check (public booking POST, staff PATCH, and staff day-limit PUT). The Worker wrapper separately uses its own runtime environment argument.
+
+OPTIONS preflights are handled without invoking booking or mail code: availability supports GET; public bookings POST; staff list GET; staff booking detail PATCH; staff day limits GET/PUT. OPTIONS is included for every listed route. Allowed request headers are Content-Type, Authorization and Idempotency-Key. Unsupported requested methods return 405, unsupported headers 400, and an unapproved cross-origin preflight 403. Same-origin requests remain supported. The exact configured frontend may submit POST/PATCH/PUT even when Sec-Fetch-Site is cross-site; any other cross-site write retains the previous rejection behavior.
+
 ## Daily capacity and migrations
 
 The shared D1 binding is `DB`. Booking is by branch and day, with no exact time. Required branch IDs are `leninsky`, `veteranov`, and `avtovo`, validated using the shared `lib/branches.ts` catalog. Each branch independently accepts up to 8 active requests per day (up to 24 across all three). Staff may set a branch/date-specific integer limit from 0 through 8. Both `pending` and `confirmed` count; `cancelled` does not. Public dates use Europe/Moscow and run from today through today + 29 days.

@@ -6,5 +6,6 @@ declare namespace Cloudflare {
     RESEND_API_KEY?: string;
     MAIL_FROM?: string;
     BOOKING_NOTIFICATION_EMAIL?: string;
+    PUBLIC_SITE_ORIGIN?: string;
   }
 }

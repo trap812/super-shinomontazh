@@ -1,4 +1,5 @@
 import { getDb } from "../../../../db";
+import { env } from "cloudflare:workers";
 import { dailyLimits } from "../../../../db/schema";
 import { requireAdmin } from "../../admin-auth";
 import { json, safeSameOrigin, validCalendarDate } from "../../booking-shared";
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const denied = await requireAdmin(request);
   if (denied) return denied;
-  if (!safeSameOrigin(request)) return json({ error: "Откройте панель сотрудника на сайте." }, 403);
+  if (!safeSameOrigin(request, env.PUBLIC_SITE_ORIGIN)) return json({ error: "Откройте панель сотрудника на сайте." }, 403);
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) return json({ error: "Ожидаются данные JSON." }, 415);
   let date: string;
   let capacity: number;

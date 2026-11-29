@@ -1,4 +1,5 @@
 import { isBranchId } from "../../lib/branches";
+import { allowsWriteOrigin } from "../../worker/api-cors";
 
 export const TIMEZONE = "Europe/Moscow";
 export const SERVICE_IDS = ["tire-change", "tire-repair", "balancing", "wheel-straightening", "storage", "consultation"] as const;
@@ -34,10 +35,8 @@ export function validCalendarDate(date: string) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
-export function safeSameOrigin(request: Request) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
-  const origin = request.headers.get("origin");
-  return !origin || origin === new URL(request.url).origin;
+export function safeSameOrigin(request: Request, publicSiteOrigin?: unknown) {
+  return allowsWriteOrigin(request, publicSiteOrigin);
 }
 
 export type BookingInput = {
