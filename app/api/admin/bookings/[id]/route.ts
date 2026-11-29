@@ -3,6 +3,7 @@ import { getDb } from "../../../../../db";
 import { bookings } from "../../../../../db/schema";
 import { requireAdmin } from "../../../admin-auth";
 import { json, safeSameOrigin } from "../../../booking-shared";
+import { daySummary, fullDayMessage, isDayFullError } from "../../../day-capacity";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(request);
@@ -27,9 +28,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!rows[0]) return json({ error: "Запись не найдена." }, 404);
     return json({ booking: rows[0] });
   } catch (error) {
-    // Reopening a cancelled request may collide with a newly reserved slot.
-    if (String(error).includes("UNIQUE constraint failed") || String(error).includes("bookings_active_slot_unique")) {
-      return json({ error: "Это время уже занято другой записью.", code: "SLOT_TAKEN" }, 409);
+    if (isDayFullError(error)) {
+      try {
+        const row = await getDb().select({ date: bookings.date }).from(bookings).where(eq(bookings.id, id)).limit(1);
+        if (row[0]) {
+          const summary = await daySummary(row[0].date);
+          return json({ error: fullDayMessage(summary.capacity), code: "DAY_FULL", ...summary }, 409);
+        }
+      } catch { /* Preserve the capacity conflict even if its display summary fails. */ }
+      return json({ error: "В этот день уже достигнут лимит заявок. Выберите другой день.", code: "DAY_FULL" }, 409);
     }
     return json({ error: "Не удалось изменить статус записи." }, 503);
   }

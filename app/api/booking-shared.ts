@@ -21,16 +21,15 @@ export function dateRange(now = new Date()) {
 }
 
 export function validDate(date: string, now = new Date()) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-  const parsed = new Date(`${date}T00:00:00.000Z`);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
+  if (!validCalendarDate(date)) return false;
   const range = dateRange(now);
   return date >= range.minDate && date <= range.maxDate;
 }
 
-export function futureSlot(date: string, time: string, now = new Date()) {
-  return /^([01]\d|2[0-3]):00$/.test(time)
-    && new Date(`${date}T${time}:00+03:00`).getTime() > now.getTime();
+export function validCalendarDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
 export function safeSameOrigin(request: Request) {
@@ -40,8 +39,8 @@ export function safeSameOrigin(request: Request) {
 }
 
 export type BookingInput = {
-  customerName: string; phone: string; email: string; service: string;
-  date: string; time: string; comment: string | null; idempotencyKey: string;
+  customerName: string; carBrand: string; phone: string; email: string; service: string;
+  date: string; comment: string | null; idempotencyKey: string;
 };
 
 export function parseBooking(value: unknown, headerKey: string | null): BookingInput | string {
@@ -50,6 +49,8 @@ export function parseBooking(value: unknown, headerKey: string | null): BookingI
   const field = (key: string) => typeof body[key] === "string" ? body[key].trim() : "";
   const customerName = field("customerName");
   if (customerName.length < 2 || customerName.length > 100) return "Укажите имя от 2 до 100 символов.";
+  const carBrand = field("carBrand");
+  if (carBrand.length < 2 || carBrand.length > 80) return "Укажите марку автомобиля от 2 до 80 символов.";
   const rawPhone = field("phone");
   if (!/^[+\d\s()\-]+$/.test(rawPhone) || rawPhone.length > 40) return "Проверьте номер телефона.";
   let digits = rawPhone.replace(/\D/g, "");
@@ -61,14 +62,13 @@ export function parseBooking(value: unknown, headerKey: string | null): BookingI
   const service = field("service");
   if (!(SERVICE_IDS as readonly string[]).includes(service)) return "Выберите услугу из списка.";
   const date = field("date");
-  const time = field("time");
-  if (!validDate(date) || !futureSlot(date, time)) return "Выберите свободное будущее время в ближайшие 30 дней.";
+  if (!validDate(date)) return "Выберите день в ближайшие 30 дней.";
   const comment = field("comment");
   if (comment.length > 1000) return "Комментарий должен быть не длиннее 1000 символов.";
   if (body.consent !== true) return "Для записи необходимо согласие на обработку контактных данных.";
   const idempotencyKey = headerKey?.trim() || field("idempotencyKey");
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) return "Обновите страницу и повторите запись.";
-  return { customerName, phone: `+${digits}`, email, service, date, time, comment: comment || null, idempotencyKey };
+  return { customerName, carBrand, phone: `+${digits}`, email, service, date, comment: comment || null, idempotencyKey };
 }
 
 export async function bookingHash(input: BookingInput) {

@@ -25,7 +25,7 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
 
     const service = SERVICE_NAMES[input.service] ?? input.service;
     const readableDate = input.date.split("-").reverse().join(".");
-    const details = `${service}\nДата и время: ${readableDate}, ${input.time} (время Санкт-Петербурга)\nАдрес: Санкт-Петербург, Ленинский проспект, 141\nТелефон: +7 (921) 363-20-25\nНомер записи: ${bookingId}`;
+    const details = `${service}\nЖелаемый день: ${readableDate}\nМарка автомобиля: ${input.carBrand}\nАдрес: Санкт-Петербург, Ленинский проспект, 141\nТелефон: +7 (921) 363-20-25\nНомер заявки: ${bookingId}`;
     for (const kind of ["customer", "business"] as const) {
       // Claim each outbox item atomically. Concurrent retries cannot send it twice.
       const claimed = await db.update(emailOutbox).set({
@@ -39,8 +39,8 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
       try {
         const isCustomer = kind === "customer";
         const text = isCustomer
-          ? `${input.customerName}, ваша запись в Супер Шиномонтаж 24 подтверждена. Ждём вас в выбранное время!\n\n${details}\n\nДля отмены или переноса записи позвоните нам: +7 (921) 363-20-25. Дополнительного звонка для подтверждения не требуется.\nКарточка и маршрут: https://yandex.ru/maps/org/super_shinomontazh_24/126459440271/`
-          : `Новая запись с сайта.\n\n${details}\nКлиент: ${input.customerName}\nТелефон клиента: ${input.phone}\nEmail: ${input.email}\nКомментарий: ${input.comment || "—"}\n\nСтатус: подтверждена автоматически. Клиенту не требуется звонок для подтверждения.`;
+          ? `${input.customerName}, ваша заявка в Супер Шиномонтаж 24 получена.\n\n${details}\n\nСотрудник вскоре перезвонит по номеру ${input.phone}, чтобы согласовать приезд. Это подтверждение получения заявки, точное время ещё не согласовано.\nДля отмены или изменения заявки позвоните нам: +7 (921) 363-20-25.\nКарточка и маршрут: https://yandex.ru/maps/org/super_shinomontazh_24/126459440271/`
+          : `Новая заявка с сайта.\n\n${details}\nКлиент: ${input.customerName}\nТелефон клиента: ${input.phone}\nEmail: ${input.email}\nКомментарий: ${input.comment || "—"}\n\nСтатус: ожидает обратного звонка. Свяжитесь с клиентом, чтобы согласовать приезд.`;
         const response = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: {
@@ -50,7 +50,7 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
           body: JSON.stringify({
             from: config.MAIL_FROM,
             to: [isCustomer ? input.email : (config.BOOKING_NOTIFICATION_EMAIL || "rooo.rol@inbox.ru")],
-            subject: isCustomer ? "Запись подтверждена — Супер Шиномонтаж 24" : `Новая запись: ${readableDate} ${input.time}`,
+            subject: isCustomer ? "Заявка получена — Супер Шиномонтаж 24" : `Новая заявка: ${readableDate}, ${input.carBrand}`,
             text,
           }),
           signal: AbortSignal.timeout(8000),

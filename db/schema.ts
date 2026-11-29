@@ -4,6 +4,7 @@ import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-o
 export const bookings = sqliteTable("bookings", {
   id: text("id").primaryKey(),
   customerName: text("customer_name").notNull(),
+  carBrand: text("car_brand").notNull().default(""),
   phone: text("phone").notNull(),
   email: text("email").notNull(),
   service: text("service").notNull(),
@@ -15,11 +16,16 @@ export const bookings = sqliteTable("bookings", {
   idempotencyKey: text("idempotency_key").notNull(),
   requestHash: text("request_hash").notNull(),
 }, (table) => [
-  uniqueIndex("bookings_active_slot_unique").on(table.date, table.time)
-    .where(sql`${table.status} <> 'cancelled'`),
   uniqueIndex("bookings_idempotency_key_unique").on(table.idempotencyKey),
   index("bookings_date_index").on(table.date),
   check("bookings_status_valid", sql`${table.status} in ('pending', 'confirmed', 'cancelled')`),
+]);
+
+export const dailyLimits = sqliteTable("daily_limits", {
+  date: text("date").primaryKey(),
+  capacity: integer("capacity").notNull(),
+}, (table) => [
+  check("daily_limits_capacity_valid", sql`typeof(${table.capacity}) = 'integer' AND ${table.capacity} BETWEEN 0 AND 8`),
 ]);
 
 export const emailOutbox = sqliteTable("email_outbox", {
