@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795986522416,
+      "tag": "0000_pale_ben_parker",
+      "breakpoints": true
+    }
+  ]
+}

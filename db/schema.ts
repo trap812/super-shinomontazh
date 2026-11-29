@@ -1,0 +1,36 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const bookings = sqliteTable("bookings", {
+  id: text("id").primaryKey(),
+  customerName: text("customer_name").notNull(),
+  phone: text("phone").notNull(),
+  email: text("email").notNull(),
+  service: text("service").notNull(),
+  date: text("date").notNull(),
+  time: text("time").notNull(),
+  comment: text("comment"),
+  status: text("status", { enum: ["pending", "confirmed", "cancelled"] }).notNull().default("pending"),
+  createdAt: text("created_at").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  requestHash: text("request_hash").notNull(),
+}, (table) => [
+  uniqueIndex("bookings_active_slot_unique").on(table.date, table.time)
+    .where(sql`${table.status} <> 'cancelled'`),
+  uniqueIndex("bookings_idempotency_key_unique").on(table.idempotencyKey),
+  index("bookings_date_index").on(table.date),
+  check("bookings_status_valid", sql`${table.status} in ('pending', 'confirmed', 'cancelled')`),
+]);
+
+export const emailOutbox = sqliteTable("email_outbox", {
+  id: text("id").primaryKey(),
+  bookingId: text("booking_id").notNull().references(() => bookings.id),
+  kind: text("kind", { enum: ["customer", "business"] }).notNull(),
+  status: text("status", { enum: ["pending", "sending", "sent", "failed", "not_configured"] }).notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  providerId: text("provider_id"),
+}, (table) => [
+  uniqueIndex("email_outbox_booking_kind_unique").on(table.bookingId, table.kind),
+]);
