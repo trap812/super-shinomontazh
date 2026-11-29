@@ -42,8 +42,8 @@ export default function PriceList({ onSelectService }: { onSelectService?: (id: 
   return <section id="prices" className="prices-section" data-price-list>
     <div className="wrap">
       <div className="prices-heading"><div><span className="eyebrow">ПРАЙС-ЛИСТ</span><h2>Стоимость работ.<br/><em>В деталях.</em></h2></div><p>Выберите услугу и параметры колёс.<br/>Стоимость подтвердит сотрудник при звонке.</p></div>
-      <div className="price-tabs" aria-label="Категории прайс-листа">{PRICE_CATEGORIES.map(tab => <button type="button" key={tab.id} data-price-tab={tab.id} className={category === tab.id ? "active" : ""} aria-pressed={category === tab.id} aria-controls={`price-panel-${tab.id}`} onClick={() => setCategory(tab.id)}>{tab.label}</button>)}</div>
-      <div className="price-panel" id={`price-panel-${category}`} data-price-category={category}>
+      <div className="price-tabs" aria-label="Категории прайс-листа">{PRICE_CATEGORIES.map(tab => <button type="button" key={tab.id} data-price-tab={tab.id} className={category === tab.id ? "active" : ""} aria-pressed={category === tab.id} aria-controls="price-content" onClick={() => setCategory(tab.id)}>{tab.label}</button>)}</div>
+      <div className="price-panel" id="price-content" data-price-category={category}>
         {(category === "change" || category === "repair" || category === "disks") && <div className={`price-controls ${category !== "change" ? "price-controls-single" : ""}`}>
           {sizeControl}
           {category === "change" && <><label className="price-control"><span>Тип дисков</span><select data-price-material value={material} onChange={e => setMaterial(e.target.value as "steel" | "alloy")}><option value="steel">Стальные</option><option value="alloy">Литые</option></select></label><label className="price-control"><span>Количество колёс</span><select data-price-wheels value={wheels} onChange={e => setWheels(Number(e.target.value) as 2 | 4)}><option value="2">2 колеса</option><option value="4">4 колеса</option></select></label></>}
