@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "../../../db";
 import { bookings } from "../../../db/schema";
-import { notifyBooking } from "../booking-email";
+import { notifyBooking, readBookingEmailStatus } from "../booking-email";
 import { bookingHash, json, parseBooking, safeSameOrigin } from "../booking-shared";
 import { daySummary, fullDayMessage, isDayFullError } from "../day-capacity";
 
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     if (!previous[0]) return null;
     if (previous[0].requestHash !== requestHash) return json({ error: "Эта попытка записи уже использована. Обновите форму." }, 409);
     if (previous[0].status === "cancelled") return json({ error: "Эта запись отменена. Создайте новую заявку.", code: "BOOKING_CANCELLED" }, 409);
-    const emailStatus = await notifyBooking(previous[0].id, input);
+    const emailStatus = await readBookingEmailStatus(previous[0].id);
     return json({ id: previous[0].id, status: previous[0].status, message: successMessage, repeated: true, emailStatus });
   };
   try {

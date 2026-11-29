@@ -43,6 +43,16 @@ export type BookingInput = {
   date: string; comment: string | null; idempotencyKey: string;
 };
 
+export function normalizePhone(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const rawPhone = value.trim();
+  if (!/^[+\d\s()\-]+$/.test(rawPhone) || rawPhone.length > 40) return null;
+  let digits = rawPhone.replace(/\D/g, "");
+  if (digits.length === 10) digits = `7${digits}`;
+  if (digits.length === 11 && digits.startsWith("8")) digits = `7${digits.slice(1)}`;
+  return /^[1-9]\d{9,14}$/.test(digits) ? `+${digits}` : null;
+}
+
 export function parseBooking(value: unknown, headerKey: string | null): BookingInput | string {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "Проверьте данные записи.";
   const body = value as Record<string, unknown>;
@@ -51,12 +61,8 @@ export function parseBooking(value: unknown, headerKey: string | null): BookingI
   if (customerName.length < 2 || customerName.length > 100) return "Укажите имя от 2 до 100 символов.";
   const carBrand = field("carBrand");
   if (carBrand.length < 2 || carBrand.length > 80) return "Укажите марку автомобиля от 2 до 80 символов.";
-  const rawPhone = field("phone");
-  if (!/^[+\d\s()\-]+$/.test(rawPhone) || rawPhone.length > 40) return "Проверьте номер телефона.";
-  let digits = rawPhone.replace(/\D/g, "");
-  if (digits.length === 10) digits = `7${digits}`;
-  if (digits.length === 11 && digits.startsWith("8")) digits = `7${digits.slice(1)}`;
-  if (!/^[1-9]\d{9,14}$/.test(digits)) return "Проверьте номер телефона.";
+  const phone = normalizePhone(body.phone);
+  if (!phone) return "Проверьте номер телефона.";
   const email = field("email");
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Укажите корректную электронную почту.";
   const service = field("service");
@@ -68,7 +74,7 @@ export function parseBooking(value: unknown, headerKey: string | null): BookingI
   if (body.consent !== true) return "Для записи необходимо согласие на обработку контактных данных.";
   const idempotencyKey = headerKey?.trim() || field("idempotencyKey");
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) return "Обновите страницу и повторите запись.";
-  return { customerName, carBrand, phone: `+${digits}`, email, service, date, comment: comment || null, idempotencyKey };
+  return { customerName, carBrand, phone, email, service, date, comment: comment || null, idempotencyKey };
 }
 
 export async function bookingHash(input: BookingInput) {

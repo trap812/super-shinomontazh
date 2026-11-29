@@ -7,6 +7,20 @@ import { BookingInput, SERVICE_NAMES } from "./booking-shared";
 export type EmailStatus = "sent" | "partial" | "failed" | "not_configured" | "pending";
 type MailEnv = { RESEND_API_KEY?: string; MAIL_FROM?: string; BOOKING_NOTIFICATION_EMAIL?: string };
 
+// Replays only inspect delivery state. They must never send stale client input
+// after a staff member has edited contact details or moved the booking.
+export async function readBookingEmailStatus(bookingId: string): Promise<EmailStatus> {
+  try {
+    const results = await getDb().select({ status: emailOutbox.status }).from(emailOutbox)
+      .where(eq(emailOutbox.bookingId, bookingId));
+    if (results.length < 2 || results.some((row) => row.status === "sending" || row.status === "pending")) return "pending";
+    if (results.every((row) => row.status === "sent")) return "sent";
+    if (results.some((row) => row.status === "sent")) return "partial";
+    if (results.every((row) => row.status === "not_configured")) return "not_configured";
+    return "failed";
+  } catch { return "pending"; }
+}
+
 // Called only after a booking is durable. Email failure must not discard a booking.
 export async function notifyBooking(bookingId: string, input: BookingInput): Promise<EmailStatus> {
   try {
@@ -20,7 +34,7 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
     if (!config.RESEND_API_KEY || !config.MAIL_FROM) {
       await db.update(emailOutbox).set({ status: "not_configured", updatedAt: now })
         .where(and(eq(emailOutbox.bookingId, bookingId), inArray(emailOutbox.status, ["pending", "failed", "not_configured"])));
-      return "not_configured";
+      return readBookingEmailStatus(bookingId);
     }
 
     const service = SERVICE_NAMES[input.service] ?? input.service;
@@ -65,12 +79,7 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
       await db.update(emailOutbox).set({ status, providerId, updatedAt: new Date().toISOString() })
         .where(eq(emailOutbox.id, claimed[0].id));
     }
-    const results = await db.select({ status: emailOutbox.status }).from(emailOutbox)
-      .where(eq(emailOutbox.bookingId, bookingId));
-    if (results.length === 2 && results.every((row) => row.status === "sent")) return "sent";
-    if (results.some((row) => row.status === "sent")) return "partial";
-    if (results.some((row) => row.status === "sending" || row.status === "pending")) return "pending";
-    return "failed";
+    return readBookingEmailStatus(bookingId);
   } catch {
     return "failed";
   }
