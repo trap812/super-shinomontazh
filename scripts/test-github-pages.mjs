@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { build } from "esbuild";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const compiled=await build({absWorkingDir:root,entryPoints:["./github-pages/api-client.ts"],bundle:true,write:false,format:"esm",platform:"node",target:"node22"});
@@ -24,9 +25,14 @@ await active("/api/admin/bookings/abc",{method:"PATCH",body:data,headers:{Author
 const forwarded=calls[1].input;assert.equal(forwarded.method,"PATCH");assert.equal(await forwarded.text(),data);assert.equal(forwarded.headers.get("Authorization"),"Bearer test-token");assert.equal(forwarded.credentials,"omit");controller.abort();assert.equal(forwarded.signal.aborted,true);
 const aborted=new AbortController();aborted.abort();await assert.rejects(()=>active("/api/bookings",{signal:aborted.signal}),{name:"AbortError"});
 const html=await fs.readFile(path.join(root,"docs/index.html"),"utf8");
-for(const asset of ["config.js","assets/site.js","assets/site.css","assets/favicon.svg"]){assert.ok(html.includes(base+asset));assert.ok((await fs.stat(path.join(root,"docs",asset))).isFile());}
-assert.ok(html.indexOf("config.js")<html.indexOf("assets/site.js"));await fs.access(path.join(root,"docs/.nojekyll"));
-const bundle=await fs.readFile(path.join(root,"docs/assets/site.js"),"utf8");
+const jsName=html.match(/assets\/(site\.[0-9a-f]{12}\.js)/)?.[1];
+const cssName=html.match(/assets\/(site\.[0-9a-f]{12}\.css)/)?.[1];
+assert.ok(jsName,"HTML references fingerprinted JavaScript");assert.ok(cssName,"HTML references fingerprinted CSS");
+for(const asset of ["config.js",`assets/${jsName}`,`assets/${cssName}`,"assets/favicon.svg"]){assert.ok(html.includes(base+asset));assert.ok((await fs.stat(path.join(root,"docs",asset))).isFile());}
+assert.ok(html.indexOf("config.js")<html.indexOf(`assets/${jsName}`));await fs.access(path.join(root,"docs/.nojekyll"));
+for(const name of [jsName,cssName]){const content=await fs.readFile(path.join(root,"docs/assets",name));const hash=createHash("sha256").update(content).digest("hex").slice(0,12);assert.ok(name.includes(`.${hash}.`),`${name} matches its content hash`);}
+assert.ok(!html.includes("assets/site.js")&&!html.includes("assets/site.css"));
+const bundle=await fs.readFile(path.join(root,"docs/assets",jsName),"utf8");
 assert.ok(!bundle.includes('src:"/photos/'));assert.ok(!bundle.includes('src:"/logo.png"'));assert.ok(bundle.includes(base+"assets/photos/"));
 assert.ok(bundle.includes("API_NOT_CONFIGURED"));assert.ok(!bundle.includes("in-memory demo"));
 console.log("GitHub Pages checks passed: honest 503 without API; HTTPS/loopback validation; native passthrough; JSON/auth/query forwarding; credentials omitted; abort propagation; assets/base path.");
