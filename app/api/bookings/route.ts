@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       try {
         const repeated = await replayResponse();
         if (repeated) return repeated;
-        const summary = await daySummary(input.date);
+        const summary = await daySummary(input.branchId, input.date);
         return json({ error: fullDayMessage(summary.capacity), code: "DAY_FULL", ...summary }, 409);
       } catch { /* Fall through to a safe temporary-failure response. */ }
     }

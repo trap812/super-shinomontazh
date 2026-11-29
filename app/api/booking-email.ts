@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { emailOutbox } from "../../db/schema";
 import { BookingInput, SERVICE_NAMES } from "./booking-shared";
+import { branchById, isBranchId } from "../../lib/branches";
 
 export type EmailStatus = "sent" | "partial" | "failed" | "not_configured" | "pending";
 type MailEnv = { RESEND_API_KEY?: string; MAIL_FROM?: string; BOOKING_NOTIFICATION_EMAIL?: string };
@@ -38,8 +39,11 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
     }
 
     const service = SERVICE_NAMES[input.service] ?? input.service;
+    if (!isBranchId(input.branchId)) return "failed";
+    const branch = branchById(input.branchId);
+    const branchPhone = branch.phones[0] || "+7 (921) 363-20-25";
     const readableDate = input.date.split("-").reverse().join(".");
-    const details = `${service}\nЖелаемый день: ${readableDate}\nМарка автомобиля: ${input.carBrand}\nАдрес: Санкт-Петербург, Ленинский проспект, 141\nТелефон: +7 (921) 363-20-25\nНомер заявки: ${bookingId}`;
+    const details = `${service}\nФилиал: ${branch.name}\nЖелаемый день: ${readableDate}\nМарка автомобиля: ${input.carBrand}\nАдрес: Санкт-Петербург, ${branch.address}\nТелефон: ${branchPhone}\nНомер заявки: ${bookingId}`;
     for (const kind of ["customer", "business"] as const) {
       // Claim each outbox item atomically. Concurrent retries cannot send it twice.
       const claimed = await db.update(emailOutbox).set({
@@ -53,7 +57,7 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
       try {
         const isCustomer = kind === "customer";
         const text = isCustomer
-          ? `${input.customerName}, ваша заявка в Супер Шиномонтаж 24 получена.\n\n${details}\n\nСотрудник вскоре перезвонит по номеру ${input.phone}, чтобы согласовать приезд. Это подтверждение получения заявки, точное время ещё не согласовано.\nДля отмены или изменения заявки позвоните нам: +7 (921) 363-20-25.\nКарточка и маршрут: https://yandex.ru/maps/org/super_shinomontazh_24/126459440271/`
+          ? `${input.customerName}, ваша заявка в Супер Шиномонтаж 24 получена.\n\n${details}\n\nСотрудник вскоре перезвонит по номеру ${input.phone}, чтобы согласовать приезд. Это подтверждение получения заявки, точное время ещё не согласовано.\nДля отмены или изменения заявки позвоните нам: ${branchPhone}.\nКарточка и маршрут: ${branch.mapUrl}`
           : `Новая заявка с сайта.\n\n${details}\nКлиент: ${input.customerName}\nТелефон клиента: ${input.phone}\nEmail: ${input.email}\nКомментарий: ${input.comment || "—"}\n\nСтатус: ожидает обратного звонка. Свяжитесь с клиентом, чтобы согласовать приезд.`;
         const response = await fetch("https://api.resend.com/emails", {
           method: "POST",
@@ -64,7 +68,7 @@ export async function notifyBooking(bookingId: string, input: BookingInput): Pro
           body: JSON.stringify({
             from: config.MAIL_FROM,
             to: [isCustomer ? input.email : (config.BOOKING_NOTIFICATION_EMAIL || "rooo.rol@inbox.ru")],
-            subject: isCustomer ? "Заявка получена — Супер Шиномонтаж 24" : `Новая заявка: ${readableDate}, ${input.carBrand}`,
+            subject: isCustomer ? "Заявка получена — Супер Шиномонтаж 24" : `Новая заявка: ${branch.name}, ${readableDate}, ${input.carBrand}`,
             text,
           }),
           signal: AbortSignal.timeout(8000),

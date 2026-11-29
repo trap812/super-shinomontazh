@@ -4,10 +4,11 @@ import { bookings } from "../../../../../db/schema";
 import { requireAdmin } from "../../../admin-auth";
 import { json, normalizePhone, safeSameOrigin, SERVICE_IDS, validDate } from "../../../booking-shared";
 import { daySummary, fullDayMessage, isDayFullError } from "../../../day-capacity";
+import { isBranchId } from "../../../../../lib/branches";
 
-const allowedFields = new Set(["customerName", "phone", "email", "carBrand", "service", "date", "comment", "status"]);
+const allowedFields = new Set(["branchId", "customerName", "phone", "email", "carBrand", "service", "date", "comment", "status"]);
 type BookingChanges = Partial<Pick<typeof bookings.$inferInsert,
-  "customerName" | "phone" | "email" | "carBrand" | "service" | "date" | "comment" | "status">>;
+  "branchId" | "customerName" | "phone" | "email" | "carBrand" | "service" | "date" | "comment" | "status">>;
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(request);
@@ -29,14 +30,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   } catch { return json({ error: "Не удалось прочитать данные." }, 400); }
 
   let targetDate: string | null = null;
+  let targetBranchId: string | null = null;
   try {
     const db = getDb();
-    const current = await db.select({ date: bookings.date }).from(bookings).where(eq(bookings.id, id)).limit(1);
+    const current = await db.select({ branchId: bookings.branchId, date: bookings.date }).from(bookings).where(eq(bookings.id, id)).limit(1);
     if (!current[0]) return json({ error: "Запись не найдена." }, 404);
     targetDate = current[0].date;
+    targetBranchId = current[0].branchId;
     const changes: BookingChanges = {};
     const supplied = (field: string) => Object.hasOwn(body, field);
     const text = (field: string) => typeof body[field] === "string" ? (body[field] as string).trim() : null;
+
+    if (supplied("branchId")) {
+      const value = text("branchId");
+      if (value === null || !isBranchId(value)) return json({ error: "Выберите филиал из списка." }, 400);
+      changes.branchId = value;
+      targetBranchId = value;
+    }
 
     if (supplied("customerName")) {
       const value = text("customerName");
@@ -83,9 +93,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     // One UPDATE is all-or-nothing, including capacity triggers. Never alter the
     // original id, createdAt, time, idempotency key or request hash.
     const rows = await db.update(bookings).set(changes)
-      .where(and(eq(bookings.id, id), eq(bookings.date, current[0].date)))
+      .where(and(eq(bookings.id, id), eq(bookings.branchId, current[0].branchId), eq(bookings.date, current[0].date)))
       .returning({
-        id: bookings.id, customerName: bookings.customerName, carBrand: bookings.carBrand,
+        id: bookings.id, branchId: bookings.branchId, customerName: bookings.customerName, carBrand: bookings.carBrand,
         phone: bookings.phone, email: bookings.email, service: bookings.service,
         date: bookings.date, comment: bookings.comment, status: bookings.status, createdAt: bookings.createdAt,
       });
@@ -94,8 +104,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   } catch (error) {
     if (isDayFullError(error)) {
       try {
-        if (targetDate) {
-          const summary = await daySummary(targetDate);
+        if (targetDate && targetBranchId) {
+          const summary = await daySummary(targetBranchId, targetDate);
           return json({ error: fullDayMessage(summary.capacity), code: "DAY_FULL", ...summary }, 409);
         }
       } catch { /* Preserve the capacity conflict even if its display summary fails. */ }

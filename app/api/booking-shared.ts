@@ -1,3 +1,5 @@
+import { isBranchId } from "../../lib/branches";
+
 export const TIMEZONE = "Europe/Moscow";
 export const SERVICE_IDS = ["tire-change", "tire-repair", "balancing", "wheel-straightening", "storage", "consultation"] as const;
 export const SERVICE_NAMES: Record<string, string> = {
@@ -39,7 +41,7 @@ export function safeSameOrigin(request: Request) {
 }
 
 export type BookingInput = {
-  customerName: string; carBrand: string; phone: string; email: string; service: string;
+  branchId: string; customerName: string; carBrand: string; phone: string; email: string; service: string;
   date: string; comment: string | null; idempotencyKey: string;
 };
 
@@ -57,6 +59,8 @@ export function parseBooking(value: unknown, headerKey: string | null): BookingI
   if (!value || typeof value !== "object" || Array.isArray(value)) return "Проверьте данные записи.";
   const body = value as Record<string, unknown>;
   const field = (key: string) => typeof body[key] === "string" ? body[key].trim() : "";
+  const branchId = field("branchId");
+  if (!isBranchId(branchId)) return "Выберите филиал из списка.";
   const customerName = field("customerName");
   if (customerName.length < 2 || customerName.length > 100) return "Укажите имя от 2 до 100 символов.";
   const carBrand = field("carBrand");
@@ -74,7 +78,7 @@ export function parseBooking(value: unknown, headerKey: string | null): BookingI
   if (body.consent !== true) return "Для записи необходимо согласие на обработку контактных данных.";
   const idempotencyKey = headerKey?.trim() || field("idempotencyKey");
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) return "Обновите страницу и повторите запись.";
-  return { customerName, carBrand, phone, email, service, date, comment: comment || null, idempotencyKey };
+  return { branchId, customerName, carBrand, phone, email, service, date, comment: comment || null, idempotencyKey };
 }
 
 export async function bookingHash(input: BookingInput) {

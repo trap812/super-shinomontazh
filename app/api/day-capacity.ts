@@ -9,18 +9,18 @@ export function fullDayMessage(capacity: number) {
     : "Вероятно, это загруженный день. Все места онлайн-записи заняты. Выберите другую дату или позвоните нам.";
 }
 
-export async function daySummary(date: string) {
+export async function daySummary(branchId: string, date: string) {
   const db = getDb();
   const [limits, counts] = await Promise.all([
-    db.select({ capacity: dailyLimits.capacity }).from(dailyLimits).where(eq(dailyLimits.date, date)).limit(1),
-    db.select({ total: count() }).from(bookings).where(and(eq(bookings.date, date), ne(bookings.status, "cancelled"))),
+    db.select({ capacity: dailyLimits.capacity }).from(dailyLimits).where(and(eq(dailyLimits.branchId, branchId), eq(dailyLimits.date, date))).limit(1),
+    db.select({ total: count() }).from(bookings).where(and(eq(bookings.branchId, branchId), eq(bookings.date, date), ne(bookings.status, "cancelled"))),
   ]);
   const capacity = Math.min(8, Math.max(0, limits[0]?.capacity ?? 8));
   const booked = counts[0]?.total ?? 0;
   const remaining = Math.max(0, capacity - booked);
   const range = dateRange();
   return {
-    date, capacity, booked, remaining, available: remaining > 0, busy: remaining === 0,
+    branchId, date, capacity, booked, remaining, available: remaining > 0, busy: remaining === 0,
     message: remaining > 0 ? `Можно оставить заявку на этот день. Осталось мест: ${remaining}. Сотрудник вскоре перезвонит.` : fullDayMessage(capacity),
     minDate: range.minDate, maxDate: range.maxDate, timezone: TIMEZONE,
   };

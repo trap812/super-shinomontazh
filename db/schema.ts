@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const bookings = sqliteTable("bookings", {
   id: text("id").primaryKey(),
+  branchId: text("branch_id").notNull().default("leninsky"),
   customerName: text("customer_name").notNull(),
   carBrand: text("car_brand").notNull().default(""),
   phone: text("phone").notNull(),
@@ -18,13 +19,17 @@ export const bookings = sqliteTable("bookings", {
 }, (table) => [
   uniqueIndex("bookings_idempotency_key_unique").on(table.idempotencyKey),
   index("bookings_date_index").on(table.date),
+  index("bookings_branch_date_index").on(table.branchId, table.date),
   check("bookings_status_valid", sql`${table.status} in ('pending', 'confirmed', 'cancelled')`),
 ]);
 
 export const dailyLimits = sqliteTable("daily_limits", {
-  date: text("date").primaryKey(),
+  branchId: text("branch_id").notNull().default("leninsky"),
+  date: text("date").notNull(),
   capacity: integer("capacity").notNull(),
 }, (table) => [
+  primaryKey({ columns: [table.branchId, table.date] }),
+  check("daily_limits_branch_valid", sql`${table.branchId} IN ('leninsky', 'veteranov', 'avtovo')`),
   check("daily_limits_capacity_valid", sql`typeof(${table.capacity}) = 'integer' AND ${table.capacity} BETWEEN 0 AND 8`),
 ]);
 
