@@ -43,10 +43,11 @@ await fs.writeFile(path.join(DOCS, "assets", jsName), js);
 await fs.writeFile(path.join(DOCS, "assets", cssName), css);
 const configPath = path.join(DOCS, "config.js");
 try { await fs.access(configPath); } catch {
-  await fs.writeFile(configPath, `// Public API address only. Never put keys, passwords, or employee tokens in this file.\n// HTTPS is required, except for localhost/127.0.0.1/[::1] development.\nwindow.SUPER_SHINOMONTAZH_CONFIG = { API_BASE: "" };\n`);
+  await fs.writeFile(configPath, `// Public API address only. Never put keys, passwords, or employee tokens in this file.\n// HTTPS is required, except for localhost/127.0.0.1/[::1] development.\nwindow.SUPER_SHINOMONTAZH_CONFIG = { API_BASE: "", BOOKING_FORM_URL: "" };\n`);
 }
+const configVersion = fingerprint(await fs.readFile(configPath));
 const html = `<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Супер шиномонтаж 24: три отделения в Санкт-Петербурге, услуги и цены, адреса и маршруты. Запись по телефону +7 (921) 363-20-25."><title>Супер шиномонтаж 24 — три отделения в Санкт-Петербурге</title><link rel="icon" href="${BASE_PATH}assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${BASE_PATH}assets/${cssName}"><script src="${BASE_PATH}config.js"></script><script defer src="${BASE_PATH}assets/${jsName}"></script></head><body><div id="site-root"></div><noscript>Для просмотра сайта включите JavaScript. Супер шиномонтаж 24: +7 (921) 363-20-25, +7 (909) 578-40-14.</noscript></body></html>\n`;
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Супер шиномонтаж 24: три отделения в Санкт-Петербурге, услуги и цены, адреса и маршруты. Запись по телефону +7 (921) 363-20-25."><title>Супер шиномонтаж 24 — три отделения в Санкт-Петербурге</title><link rel="icon" href="${BASE_PATH}assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${BASE_PATH}assets/${cssName}"><script src="${BASE_PATH}config.js?v=${configVersion}"></script><script defer src="${BASE_PATH}assets/${jsName}"></script></head><body><div id="site-root"></div><noscript>Для просмотра сайта включите JavaScript. Супер шиномонтаж 24: +7 (921) 363-20-25, +7 (909) 578-40-14.</noscript></body></html>\n`;
 await fs.writeFile(path.join(DOCS, "index.html"), html);
 await fs.writeFile(path.join(DOCS, ".nojekyll"), "");
 // Remove only obsolete generated bundles, preserving photos and all unrelated files.

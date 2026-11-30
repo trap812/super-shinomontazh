@@ -69,10 +69,7 @@ export default function PriceList({ onSelectService }: { onSelectService?: (id: 
         {category !== "change" && <div className="price-category-action"><a className="button primary" href="#booking" onClick={() => onSelectService?.(bookingService)}><CalendarDays size={18}/> Оставить заявку</a><span>Сотрудник перезвонит и согласует время визита.</span></div>}
         {category!=="other"&&<div className="price-surcharge"><Info size={18}/><p>{prices.surcharge} Наценка показана отдельно и не включена в суммы выше. Применимость уточнит сотрудник.</p></div>}
       </div>
-      <div className="prices-footer"><p>Цены перенесены со страницы прайс-листа. На разных страницах исходного сайта есть расхождения; стоимость подтвердит сотрудник при звонке.</p><a href={prices.sourceUrl} target="_blank" rel="noreferrer">Посмотреть исходный прайс-лист</a></div>
+      <div className="prices-footer"><a href={prices.sourceUrl} target="_blank" rel="noreferrer">Посмотреть исходный прайс-лист</a></div>
     </div>
   </section>;
 }
-
-
-
