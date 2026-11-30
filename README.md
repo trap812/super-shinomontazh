@@ -2,6 +2,8 @@
 
 Сайт: https://trap812.github.io/super-shinomontazh/
 
+Google-форма подключена через BOOKING_FORM_URL. Кабинет сотрудника: https://trap812.github.io/super-shinomontazh/?admin=1 . Ключ хранится только в приватных свойствах Google-проекта, в исходниках его нет.
+
 Три отделения в начале страницы, карусель на телефоне, прайс, отзывы и контакты. Публикация через GitHub Pages: ветка `main`, папка `/docs`.
 
 ## Запись через Google без отдельного сервера
