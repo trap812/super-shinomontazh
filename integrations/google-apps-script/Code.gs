@@ -16,12 +16,51 @@ var PHONE_ = '+7 (909) 578-40-14';
 // The editor hides underscore helpers from its Run dropdown. This public entry
 // point may initialize storage only when the active user is the executing owner.
 function initializeBooking() {
+  requireOwner_();
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  return setupBooking_();
+}
+
+// Owner-only consent repair. Requests the existing mail scope, never sends mail.
+function authorizeMailAccess() {
+  requireOwner_();
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/script.send_mail']);
+  return inspectMailAccess();
+}
+
+// Owner-only, read-only diagnosis. Never sends email or creates a booking/sheet.
+function inspectMailAccess() {
+  requireOwner_();
+  try {
+    var quota = MailApp.getRemainingDailyQuota();
+    Logger.log('MailApp remaining daily recipient quota: ' + quota);
+    return {ok:true,remainingDailyQuota:quota};
+  } catch (error) {
+    var message = safeMailDiagnostic_(error);
+    Logger.log('MailApp quota check failed: ' + message);
+    return {ok:false,message:message};
+  }
+}
+
+function requireOwner_() {
   var active = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   var effective = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
   if (!active || !effective || active !== effective) {
-    throw new Error('Инициализация доступна только владельцу проекта из редактора Apps Script.');
+    throw new Error('Эта операция доступна только владельцу проекта из редактора Apps Script.');
   }
-  return setupBooking_();
+}
+
+function safeMailDiagnostic_(error) {
+  var message = error && typeof error.message === 'string' ? error.message : 'MailApp quota check failed.';
+  var props = PropertiesService.getScriptProperties();
+  ['ADMIN_TOKEN','BOOKING_SHEET_ID'].forEach(function (key) {
+    var secret = props.getProperty(key);
+    if (secret) message = message.split(secret).join('[redacted]');
+  });
+  return message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email]')
+    .replace(/Bearer\s+[^\s,;]+/gi,'Bearer [redacted]')
+    .replace(/((?:token|key|secret|password|authorization)\s*[=:]\s*)[^&\s,;]+/gi,'$1[redacted]')
+    .replace(/[\r\n\t]/g,' ').slice(0,800);
 }
 
 // Private implementation: unavailable to google.script.run.

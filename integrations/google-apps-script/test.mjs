@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 
 let held=false,locks=0,quota=1000,throwMail=false,failAppend=false,created=0,assertions=0;
 let activeEmail='',effectiveEmail='owner@example.test';
+let allScopesGranted=true,mailScopeGranted=true,quotaReads=0;
+const authorizationCalls=[];
 const properties=new Map(),mails=[],logs=[];
 const check=(actual,expected,message)=>{assert.equal(actual,expected,message);assertions++;};
 class Range {
@@ -37,10 +39,11 @@ const ctx=vm.createContext({
   console,Date,JSON,Object,Array,Number,String,Math,Error,isNaN,
   PropertiesService:{getScriptProperties:()=>scriptProperties},
   Session:{getActiveUser:()=>({getEmail:()=>activeEmail}),getEffectiveUser:()=>({getEmail:()=>effectiveEmail})},
+  ScriptApp:{AuthMode:{FULL:'FULL'},requireAllScopes:mode=>{authorizationCalls.push({method:'all',mode});if(!allScopesGranted)throw Error('authorization_required');},requireScopes:(mode,scopes)=>{authorizationCalls.push({method:'scopes',mode,scopes:[...scopes]});if(!mailScopeGranted)throw Error('mail_authorization_required');}},
   SpreadsheetApp:{create:()=>{assert(held);created++;book=new Book();return book;},openById:id=>{check(id,'PRIVATE_SPREADSHEET_ID');return book;},flush:()=>assert(held)},
   LockService:{getScriptLock:()=>({waitLock:()=>{assert(!held,'No nested locks');held=true;locks++;},releaseLock:()=>{assert(held);held=false;}})},
   Utilities:{getUuid:()=>crypto.randomUUID(),DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(_algorithm,value)=>[...crypto.createHash('sha256').update(value).digest()].map(v=>v>127?v-256:v),formatDate:(date)=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);const get=k=>parts.find(p=>p.type===k).value;return `${get('year')}-${get('month')}-${get('day')}`;}},
-  MailApp:{getRemainingDailyQuota:()=>quota,sendEmail:mail=>{assert(!held,'Mail must happen after releasing capacity lock');if(throwMail)throw Error('fake mail failure');assert(quota>0);quota--;mails.push({...mail});}},
+  MailApp:{getRemainingDailyQuota:()=>{quotaReads++;return quota;},sendEmail:mail=>{assert(!held,'Mail must happen after releasing capacity lock');if(throwMail)throw Error('fake mail failure');assert(quota>0);quota--;mails.push({...mail});}},
   Logger:{log:message=>logs.push(message)},
   HtmlService:{XFrameOptionsMode:{ALLOWALL:'ALLOWALL'},createTemplateFromFile:name=>{check(name,'Index');const t={evaluate:()=>({setTitle:()=>({setXFrameOptionsMode:mode=>({mode,config:JSON.parse(t.initialConfig)})})})};return t;}}
 });
@@ -51,9 +54,17 @@ check(ctx.getAvailability('leninsky',day).code,'NOT_CONFIGURED');
 for(const [active,effective] of [['','owner@example.test'],['',''],['visitor@example.test','owner@example.test'],['owner@example.test','']]){
   activeEmail=active;effectiveEmail=effective;
   assert.throws(()=>ctx.initializeBooking(),/только владельцу/);assertions++;
+  assert.throws(()=>ctx.authorizeMailAccess(),/только владельцу/);assertions++;
+  assert.throws(()=>ctx.inspectMailAccess(),/только владельцу/);assertions++;
+  check(authorizationCalls.length,0);check(quotaReads,0);
   check(created,0);check(properties.size,0);check(logs.length,0);check(locks,1); // only the earlier availability check acquired a lock
 }
 activeEmail='owner@example.test';effectiveEmail='owner@example.test';
+allScopesGranted=false;
+assert.throws(()=>ctx.initializeBooking(),/authorization_required/);assertions++;
+check(created,0);check(properties.size,0);check(logs.length,0);
+check(authorizationCalls.at(-1).method,'all');check(authorizationCalls.at(-1).mode,'FULL');
+allScopesGranted=true;
 check(ctx.initializeBooking(),'https://docs.google.com/spreadsheets/d/PRIVATE_SPREADSHEET_ID/edit');const token=properties.get('ADMIN_TOKEN');
 check(created,1);check(book.sheets.size,3);check(token.length>60,true);check(properties.get('NOTIFY_EMAIL'),'rooo.rol@inbox.ru');
 ctx.initializeBooking();check(created,1);check(properties.get('ADMIN_TOKEN'),token);check(logs.every(value=>value===book.getUrl()),true);check(mails.length,0);
@@ -104,6 +115,17 @@ const failed=ctx.submitBooking(input('leninsky',day2));check(failed.ok,true);che
 quota=100;throwMail=true;const thrown=ctx.submitBooking(input('leninsky',day2));check(thrown.ok,true);check(thrown.emailStatus,'failed');throwMail=false;
 failAppend=true;const storageFailure=ctx.submitBooking(input('veteranov',day2));check(storageFailure.ok,false);check(storageFailure.code,'UNAVAILABLE');failAppend=false;check(ctx.getAvailability('veteranov',day2).booked,0);
 check(held,false);check(locks>80,true);
+const beforeConsentMail=mails.length,beforeConsentQuotaReads=quotaReads;
+mailScopeGranted=false;
+assert.throws(()=>ctx.authorizeMailAccess(),/mail_authorization_required/);assertions++;
+check(quotaReads,beforeConsentQuotaReads);check(mails.length,beforeConsentMail);
+assert.deepEqual(authorizationCalls.at(-1),{method:'scopes',mode:'FULL',scopes:['https://www.googleapis.com/auth/script.send_mail']});assertions++;
+mailScopeGranted=true;
+check(ctx.authorizeMailAccess().remainingDailyQuota,quota);check(quotaReads,beforeConsentQuotaReads+1);check(mails.length,beforeConsentMail);
+check(logs.at(-1),'MailApp remaining daily recipient quota: '+quota);
+check(ctx.inspectMailAccess().ok,true);check(mails.length,beforeConsentMail);
+const manifest=JSON.parse(fs.readFileSync(new URL('./appsscript.json',import.meta.url),'utf8'));
+assert.deepEqual(manifest.oauthScopes,['https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/script.send_mail']);assertions++;
 const publicFunctions=[...fs.readFileSync(new URL('./Code.gs',import.meta.url),'utf8').matchAll(/^function\s+(\w+)\s*\(/gm)].map(match=>match[1]).filter(name=>!name.endsWith('_'));
-assert.deepEqual(publicFunctions,['initializeBooking','doGet','getAvailability','submitBooking','adminList','adminUpdate','adminSetCapacity']);assertions++;
+assert.deepEqual(publicFunctions,['initializeBooking','authorizeMailAccess','inspectMailAccess','doGet','getAvailability','submitBooking','adminList','adminUpdate','adminSetCapacity']);assertions++;
 console.log(`${assertions} assertions passed: 8/day/branch (24 total), lock-protected counts/writes, ninth rejected, idempotency, quota/cancellation/moves/edits, validation, formula escaping, mail quota/failure, setup privacy. All Google services are fakes; no network or real email.`);
